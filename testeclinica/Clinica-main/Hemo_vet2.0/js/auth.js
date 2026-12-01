@@ -134,6 +134,14 @@ async function handleSignup(e, roleType) {
                     phone,
                     address
                 });
+                if (!res.token) {
+                    // Com aprovação prévia ativa, a clínica fica Pendente até a Coordenação aprovar.
+                    closeModal('clinic-signup-modal');
+                    document.getElementById('clinic-signup-form').reset();
+                    showToast(res.message || 'Cadastro enviado! Aguarde a aprovação da Coordenação.');
+                    return;
+                }
+
                 setAuthToken(res.token);
                 currentUser = res.user;
                 updateAuthUI();

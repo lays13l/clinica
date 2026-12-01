@@ -1,6 +1,7 @@
 const express = require('express');
 const { isSupabaseConfigured, supabase } = require('../config/supabase');
 const store = require('../services/store');
+const { isApproved } = require('../services/clinicRules');
 
 const router = express.Router();
 
@@ -50,12 +51,15 @@ router.get('/stats', async (_req, res, next) => {
       store.list('collections')
     ]);
 
+    // Só clínicas aprovadas aparecem nos números e nomes públicos da home.
+    const approvedClinics = clinics.filter(isApproved);
+
     return res.json({
       animals: animals.length,
-      clinics: clinics.length,
+      clinics: approvedClinics.length,
       appointments: appointments.length,
       collections: collections.length,
-      partnerNames: clinics.map((c) => c.name)
+      partnerNames: approvedClinics.map((c) => c.name)
     });
   } catch (err) {
     next(err);

@@ -259,6 +259,7 @@ input.code-input { text-align: center; letter-spacing: 0.5em; font-family: var(-
 .table-actions button:hover { color: var(--navy-900); }
 .table-actions button.is-danger { color: var(--bad-700); }
 .table-actions .muted { color: var(--muted); }
+.table-actions textarea { flex: 1 1 100%; min-width: 12rem; font: inherit; font-size: var(--fs-sm); }
 
 /* ---------- Toast ---------- */
 .toast {

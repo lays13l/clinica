@@ -1,0 +1,60 @@
+{
+  "tables": {
+    "users": [
+      {
+        "id": 1,
+        "name": "cachorropet",
+        "email": "cachorropet@gmail.com",
+        "password_hash": "4a2d8304b58fb4714459d1c8b4d1c901:39c254df1a54236d29d7f4f480f7d483c718a016fb6f96b03fc93ace38192f583a4784b8904ee4b9db905f98d631c39fde6ea7e78038b7520a479f8c7d6957ab",
+        "role": "clinic",
+        "clinic_id": 1,
+        "created_at": "2026-12-01T13:21:26.776Z"
+      },
+      {
+        "id": 2,
+        "name": "Clínica Veterinária São Francisco",
+        "email": "contato@clinicasaofranciscopb.com.br",
+        "password_hash": "95fcf09e71575071a58203fd73ce7c6a:5fcbcd8c1084fa170ae6cc5c33401e3fbb8ee93bcfded64a35dd72779f65dea95c4f7999cc5644b4f7c432600bdcd5189b2c635d744d553dfa12113736be7c06",
+        "role": "clinic",
+        "clinic_id": 2,
+        "created_at": "2026-12-01T19:18:56.850Z"
+      }
+    ],
+    "clinics": [
+      {
+        "id": 1,
+        "name": "cachorropet",
+        "cnpj": "45.723.174/0001-10",
+        "crmv": "CRMV-PB 04821",
+        "email": "cachorropet@gmail.com",
+        "phone": "(83) 99988-7766",
+        "address": "sxdcfvgbhnmdxcfvgbhnjm",
+        "status": "Pendente",
+        "created_at": "2026-12-01T13:21:26.665Z"
+      },
+      {
+        "id": 2,
+        "name": "Clínica Veterinária São Francisco",
+        "cnpj": "61.482.930/0001-47",
+        "crmv": "CRMV-PB 07419",
+        "email": "contato@clinicasaofranciscopb.com.br",
+        "phone": "(83) 99842-3190",
+        "address": "Av. Canal, 450 - Catolé, Campina Grande - PB",
+        "status": "Pendente",
+        "created_at": "2026-12-01T19:18:56.753Z"
+      }
+    ],
+    "animals": [],
+    "collections": [],
+    "appointments": [],
+    "clinic_contacts": []
+  },
+  "sequences": {
+    "users": 3,
+    "clinics": 3,
+    "animals": 1,
+    "collections": 1,
+    "appointments": 1,
+    "clinic_contacts": 1
+  }
+}

@@ -3,7 +3,8 @@ const path = require('path');
 const { supabase, isSupabaseConfigured } = require('../config/supabase');
 
 const DATA_DIR = path.resolve(__dirname, '..', 'data');
-const DB_FILE = path.join(DATA_DIR, 'db.json');
+// LOCAL_DB_FILE permite apontar o fallback local para outro arquivo (usado pelos testes).
+const DB_FILE = process.env.LOCAL_DB_FILE || path.join(DATA_DIR, 'db.json');
 
 const DEFAULT_TABLES = [
   'users',
@@ -21,6 +22,7 @@ const DEFAULT_ROW_VALUES = {
 const VALID_CLINIC_CONTACT_STATUSES = new Set([
   'pendente',
   'em_analise',
+  'aprovada',
   'atendida',
   'recusada'
 ]);
@@ -62,7 +64,7 @@ const localState = loadDiskState();
 
 function saveDiskState() {
   try {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.mkdirSync(path.dirname(DB_FILE), { recursive: true });
     fs.writeFileSync(DB_FILE, JSON.stringify(localState, null, 2), 'utf8');
   } catch (err) {
     console.warn('[Store] Aviso ao salvar arquivo local de dados:', err.message);
