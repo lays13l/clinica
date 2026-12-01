@@ -114,7 +114,7 @@ ALTER TABLE public.clinic_contacts
 
 UPDATE public.clinic_contacts
 SET status = CASE
-    WHEN status IN ('pendente', 'em_analise', 'atendida', 'recusada') THEN status
+    WHEN status IN ('pendente', 'em_analise', 'aprovada', 'atendida', 'recusada') THEN status
     ELSE 'pendente'
 END;
 
@@ -127,7 +127,7 @@ ALTER TABLE public.clinic_contacts
 
 ALTER TABLE public.clinic_contacts
     ADD CONSTRAINT clinic_contacts_status_check
-    CHECK (status IN ('pendente', 'em_analise', 'atendida', 'recusada'));
+    CHECK (status IN ('pendente', 'em_analise', 'aprovada', 'atendida', 'recusada'));
 
 -- Função e triggers de updated_at automático
 CREATE OR REPLACE FUNCTION public.set_updated_at()

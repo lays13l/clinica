@@ -3,6 +3,7 @@
 const clinicContactStatuses = [
     { value: 'pendente', label: 'Pendente' },
     { value: 'em_analise', label: 'Em análise' },
+    { value: 'aprovada', label: 'Aprovada' },
     { value: 'atendida', label: 'Atendida' },
     { value: 'recusada', label: 'Recusada' }
 ];
@@ -15,7 +16,9 @@ function clinicContactStatusLabel(status) {
 function openClinicContactModalWithAnimal(animalName) {
     openClinicContactModal();
     const select = document.getElementById('cc-animal-select');
-    if (select) select.value = animalName;
+    if (!select) return;
+    const animal = animalsData.find(a => a.name === animalName);
+    select.value = animal ? String(animal.id) : animalName;
 }
 
 function openClinicContactModal() {
@@ -32,7 +35,7 @@ function openClinicContactModal() {
     } else {
         animalsData.forEach(a => {
             const opt = document.createElement('option');
-            opt.value = a.name;
+            opt.value = String(a.id);
             opt.innerText = `${a.name} (Espécie: ${a.species} - Sangue: ${a.blood || 'N/I'})`;
             select.appendChild(opt);
         });
@@ -45,13 +48,13 @@ function openClinicContactModal() {
 
 async function submitClinicContact(e) {
     e.preventDefault();
-    const animalAssociated = document.getElementById('cc-animal-select').value;
+    const animalSelected = document.getElementById('cc-animal-select').value;
     const subject = document.getElementById('cc-subject').value.trim();
     const message = document.getElementById('cc-message').value.trim();
 
     try {
         const res = await API.createClinicContact({
-            animal: animalAssociated,
+            animalId: animalSelected ? Number(animalSelected) : null,
             subject,
             message
         });
@@ -70,7 +73,8 @@ function renderClinicContactsList() {
 
         const myContacts = clinicContacts.filter(c =>
             currentUser && currentUser.role === 'clinic' &&
-            (c.clinicName || '').toLowerCase() === currentUser.name.toLowerCase()
+            ((c.clinicName || '').toLowerCase() === currentUser.name.toLowerCase() ||
+                (c.clinicId && currentUser.clinicId && Number(c.clinicId) === Number(currentUser.clinicId)))
         );
 
         if (myContacts.length === 0) {
@@ -84,7 +88,9 @@ function renderClinicContactsList() {
                         <strong>${escapeHtml(item.subject)}</strong>
                         <span class="request-item__status">${escapeHtml(clinicContactStatusLabel(item.status))}</span>
                     </div>
+                    <p><strong>Animal:</strong> ${escapeHtml(item.animal)}</p>
                     <p>${escapeHtml(item.message)}</p>
+                    ${item.response ? `<p><strong>Resposta da Coordenação:</strong> ${escapeHtml(item.response)}</p>` : ''}
                     <small>Enviado em: ${escapeHtml(item.date)}</small>
                 `;
                 listContainer.appendChild(div);
@@ -114,7 +120,7 @@ function renderClinicContactsList() {
         row.innerHTML = `
             <td data-label="Data">${escapeHtml(item.date)}</td>
             <td data-label="Clínica">${escapeHtml(item.clinicName)}</td>
-            <td data-label="Animal">${escapeHtml(item.animal)}</td>
+            <td data-label="Animal">${escapeHtml(item.animal)}${item.tutor ? `<br><small>Tutor: ${escapeHtml(item.tutor.name)}${item.tutor.email ? ` (${escapeHtml(item.tutor.email)})` : ''}</small>` : ''}</td>
             <td data-label="Solicitação">
                 <strong>${escapeHtml(item.subject)}</strong>
                 <p>${escapeHtml(item.message)}</p>
@@ -125,6 +131,9 @@ function renderClinicContactsList() {
                     <select id="clinic-contact-status-${Number(item.id)}" aria-label="Status da solicitação de ${escapeHtml(item.clinicName)}">
                         ${options}
                     </select>
+                    <textarea id="clinic-contact-response-${Number(item.id)}" rows="2" maxlength="2000"
+                        placeholder="Resposta para a clínica (opcional)"
+                        aria-label="Resposta para ${escapeHtml(item.clinicName)}">${escapeHtml(item.response || '')}</textarea>
                     <button class="btn btn--soft btn--sm" onclick="updateClinicContactStatus(${Number(item.id)})">Atualizar</button>
                 </div>
             </td>
@@ -136,9 +145,13 @@ function renderClinicContactsList() {
 async function updateClinicContactStatus(id) {
     const select = document.getElementById(`clinic-contact-status-${id}`);
     if (!select) return;
+    const responseField = document.getElementById(`clinic-contact-response-${id}`);
 
     try {
-        const res = await API.updateClinicContactStatus(id, select.value);
+        const res = await API.updateClinicContact(id, {
+            status: select.value,
+            response: responseField ? responseField.value.trim() : ''
+        });
         showToast(res.message || 'Status da solicitação atualizado.');
         await syncAllDataFromServer();
     } catch (err) {

@@ -6,6 +6,13 @@ const {
   signToken,
   requireAuth
 } = require('../middleware/auth');
+const { findClinicOfUser, requireApprovedClinic } = require('../middleware/clinicApproved');
+const {
+  isApproved,
+  clinicAccessMessage,
+  isCnpjAcceptable,
+  statusForNewSignup
+} = require('../services/clinicRules');
 
 const router = express.Router();
 const INSTITUTIONAL_DOMAIN = '@uninassau.edu.br';
@@ -70,6 +77,10 @@ router.post('/signup', async (req, res, next) => {
 
     let createdClinic = null;
     if (cleanRole === 'clinic') {
+      if (!isCnpjAcceptable(cnpj)) {
+        return res.status(400).json({ error: 'CNPJ inválido. Confira os 14 dígitos.' });
+      }
+
       const existingClinic = await store.findByField('clinics', 'email', cleanEmail);
       if (existingClinic) {
         createdClinic = existingClinic;
@@ -81,7 +92,8 @@ router.post('/signup', async (req, res, next) => {
           email: cleanEmail,
           phone: String(phone || '').trim() || null,
           address: String(address || '').trim() || null,
-          status: 'Parceiro Credenciado'
+          // Padrão: 'Parceiro Credenciado' (entra direto). Com CLINIC_SIGNUP_REQUIRES_APPROVAL=true: 'Pendente'.
+          status: statusForNewSignup()
         });
       }
     }
@@ -95,6 +107,19 @@ router.post('/signup', async (req, res, next) => {
     });
 
     const userDto = sanitizeUser(createdUser);
+
+    // Clínica "Pendente" (ou suspensa) cria a conta, mas NÃO recebe sessão até a
+    // Coordenação aprovar (PATCH /api/clinics/:id).
+    if (createdClinic && !isApproved(createdClinic)) {
+      return res.status(201).json({
+        user: userDto,
+        clinic: createdClinic,
+        token: null,
+        pendingApproval: true,
+        message: 'Cadastro enviado! A Coordenação vai analisar sua clínica. Você poderá entrar assim que for aprovada.'
+      });
+    }
+
     const token = signToken(userDto);
 
     return res.status(201).json({
@@ -137,6 +162,15 @@ router.post('/login', async (req, res, next) => {
     }
 
     const userDto = sanitizeUser(user);
+
+    // Clínica pendente ou suspensa não recebe sessão.
+    if (user.role === 'clinic') {
+      const clinic = await findClinicOfUser(userDto);
+      if (clinic && !isApproved(clinic)) {
+        return res.status(403).json({ error: clinicAccessMessage(clinic) });
+      }
+    }
+
     const token = signToken(userDto);
 
     return res.json({
@@ -149,7 +183,7 @@ router.post('/login', async (req, res, next) => {
 });
 
 // GET /api/auth/me
-router.get('/me', requireAuth, async (req, res) => {
+router.get('/me', requireAuth, requireApprovedClinic, async (req, res) => {
   return res.json({ user: req.user });
 });
 

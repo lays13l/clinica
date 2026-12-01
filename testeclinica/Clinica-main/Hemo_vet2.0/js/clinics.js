@@ -1,4 +1,29 @@
-/* Módulo de clínicas parceiras via API + Supabase. */
+/* Módulo de clínicas parceiras via API + Supabase.
+   Visitante/tutor veem só as aprovadas; a Coordenação vê todas e aprova,
+   suspende ou exclui. */
+
+// "Parceiro Credenciado" (status original) vale como aprovada.
+function clinicStatusIsApproved(status) {
+    return !status || status === 'Parceiro Credenciado' || status === 'Aprovada';
+}
+
+function clinicStatusBadge(status) {
+    const label = status || 'Parceiro Credenciado';
+    const kind = clinicStatusIsApproved(status) ? 'badge--ok' : (status === 'Suspensa' ? 'badge--bad' : 'badge--warn');
+    return `<span class="badge ${kind}">${escapeHtml(label)}</span>`;
+}
+
+function clinicApprovalActions(clinic) {
+    const id = Number(clinic.id);
+    if (clinic.status === 'Pendente') {
+        return `<button onclick="setClinicStatus(${id}, 'Aprovada')" class="btn btn--ok btn--sm">${icon('check')} Aprovar</button>
+                <button onclick="setClinicStatus(${id}, 'Suspensa')" class="btn btn--soft btn--sm">Recusar</button>`;
+    }
+    if (clinicStatusIsApproved(clinic.status)) {
+        return `<button onclick="setClinicStatus(${id}, 'Suspensa')" class="btn btn--soft btn--sm">Suspender</button>`;
+    }
+    return `<button onclick="setClinicStatus(${id}, 'Aprovada')" class="btn btn--ok btn--sm">Reativar</button>`;
+}
 
 function renderClinics() {
     const grid = document.getElementById('clinics-grid');
@@ -38,7 +63,7 @@ function renderClinics() {
             <div>
                 <div class="clinic-card__top">
                     <span class="chip">Campina Grande - PB</span>
-                    <span class="badge badge--ok">${escapeHtml(clinic.status || 'Parceiro Credenciado')}</span>
+                    ${clinicStatusBadge(clinic.status)}
                 </div>
                 <h3>${escapeHtml(clinic.name)}</h3>
                 <p class="clinic-card__desc">Parceiro credenciado com requisições e transferências integradas.</p>
@@ -51,12 +76,23 @@ function renderClinics() {
             </div>
             ${isAdmin ? `
                 <div class="clinic-card__foot">
+                    ${clinicApprovalActions(clinic)}
                     <button onclick="deleteClinic(${Number(clinic.id)})" class="btn btn--danger-soft btn--sm">${icon('trash-2')} Excluir Clínica Parceira</button>
                 </div>
             ` : ''}
         `;
         grid.appendChild(card);
     });
+}
+
+async function setClinicStatus(id, status) {
+    try {
+        const res = await API.updateClinic(id, { status });
+        showToast(res.message || 'Status da clínica atualizado.');
+        await syncAllDataFromServer();
+    } catch (err) {
+        showToast(err.message || 'Erro ao atualizar a clínica.');
+    }
 }
 
 async function deleteClinic(id) {

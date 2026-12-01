@@ -63,16 +63,20 @@ const API = {
     toggleAppointmentStatus: (id, status) => apiRequest(`/appointments/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
     deleteAppointment: (id) => apiRequest(`/appointments/${id}`, { method: 'DELETE' }),
 
-    getClinics: () => apiRequest('/clinics'),
+    // Clínicas: visitante/tutor veem só as aprovadas; admin vê todas (com ?status= para filtrar).
+    getClinics: (query = '') => apiRequest(`/clinics${query ? `?${query}` : ''}`),
     createClinic: (payload) => apiRequest('/clinics', { method: 'POST', body: JSON.stringify(payload) }),
+    updateClinic: (id, payload) => apiRequest(`/clinics/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
     deleteClinic: (id) => apiRequest(`/clinics/${id}`, { method: 'DELETE' }),
 
-    getClinicContacts: () => apiRequest('/clinic-contacts'),
+    getClinicContacts: (query = '') => apiRequest(`/clinic-contacts${query ? `?${query}` : ''}`),
     createClinicContact: (payload) => apiRequest('/clinic-contacts', { method: 'POST', body: JSON.stringify(payload) }),
     updateClinicContactStatus: (id, status) => apiRequest(`/clinic-contacts/${id}/status`, {
         method: 'PATCH',
         body: JSON.stringify({ status })
-    })
+    }),
+    // A Coordenação responde e/ou muda o status: { status, response }.
+    updateClinicContact: (id, payload) => apiRequest(`/clinic-contacts/${id}`, { method: 'PATCH', body: JSON.stringify(payload) })
 };
 
 async function syncAllDataFromServer() {
@@ -86,8 +90,13 @@ async function syncAllDataFromServer() {
         animalsData = [];
         collectionsData = [];
         appointmentsData = [];
-        clinicsData = [];
         clinicContacts = [];
+        try {
+            const pub = await API.getClinics();
+            clinicsData = pub.clinics || [];
+        } catch (err) {
+            clinicsData = [];
+        }
         renderHomeStats();
         return;
     }
@@ -116,19 +125,19 @@ async function syncAllDataFromServer() {
         appointmentsData = [];
     }
 
+    tasks.push(
+        API.getClinics()
+            .then((res) => { clinicsData = res.clinics || []; })
+            .catch(() => { clinicsData = []; })
+    );
+
     if (currentUser.role === 'admin' || currentUser.role === 'clinic') {
-        tasks.push(
-            API.getClinics()
-                .then((res) => { clinicsData = res.clinics || []; })
-                .catch(() => { clinicsData = []; })
-        );
         tasks.push(
             API.getClinicContacts()
                 .then((res) => { clinicContacts = res.contacts || []; })
                 .catch(() => { clinicContacts = []; })
         );
     } else {
-        clinicsData = [];
         clinicContacts = [];
     }
 
