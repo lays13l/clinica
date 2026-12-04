@@ -1,11 +1,7 @@
 /* Autenticação: login, cadastro via API + Supabase, logout e UI por perfil. */
 
 const INSTITUTIONAL_DOMAINS = [
-    '@uninassau.edu.br',
-    '@sempreuninassau.edu.br',
-    '@sempreuninassau.com.br',
-    '@senpreuninassau.edu.br',
-    '@senpreuninassau.com.br'
+    '@sempreuninassau.edu.br'
 ];
 const INSTITUTIONAL_EMAIL_ERROR =
     'O e-mail institucional deve começar com seu nome e terminar em sempreuninassau, senpreuninassau.edu.br ou @uninassau.edu.br.';
