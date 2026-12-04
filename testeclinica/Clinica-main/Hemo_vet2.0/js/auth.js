@@ -90,14 +90,13 @@ async function handleSignup(e, roleType) {
             const name = document.getElementById('admin-signup-name').value.trim();
             const email = document.getElementById('admin-signup-email').value.trim();
             const password = document.getElementById('admin-signup-password').value;
-            const inviteCode = document.getElementById('admin-signup-invite-code').value.trim();
 
             if (!isInstitutionalEmail(email)) {
                 showToast(`O cadastro institucional exige um e-mail ${INSTITUTIONAL_DOMAIN}.`);
                 return;
             }
 
-            const res = await API.signup({ name, email, password, role: 'admin', inviteCode });
+            const res = await API.signup({ name, email, password, role: 'admin' });
             setAuthToken(res.token);
             currentUser = res.user;
 
