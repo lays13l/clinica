@@ -16,7 +16,7 @@ function openLoginModalForRole(role) {
     }
     if (role === 'admin') {
         titleEl.innerText = 'Entrar como Coordenação / Médico Veterinário';
-        emailInput.placeholder = 'medico@sempreuninassau.edu.br';
+        emailInput.placeholder = 'medico@uninassau.edu.br';
     }
     if (role === 'clinic') {
         titleEl.innerText = 'Entrar como Clínica Parceira';
