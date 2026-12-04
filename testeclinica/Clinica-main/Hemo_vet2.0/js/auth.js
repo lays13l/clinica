@@ -1,6 +1,6 @@
 /* Autenticação: login, cadastro via API + Supabase, logout e UI por perfil. */
 
-const INSTITUTIONAL_DOMAIN = '@uninassau.edu.br';
+const INSTITUTIONAL_DOMAIN = '@sempreuninassau.edu.br';
 
 function isInstitutionalEmail(email) {
     return typeof email === 'string' && email.trim().toLowerCase().endsWith(INSTITUTIONAL_DOMAIN);
@@ -16,7 +16,7 @@ function openLoginModalForRole(role) {
     }
     if (role === 'admin') {
         titleEl.innerText = 'Entrar como Coordenação / Médico Veterinário';
-        emailInput.placeholder = 'medico@uninassau.edu.br';
+        emailInput.placeholder = 'medico@sempreuninassau.edu.br';
     }
     if (role === 'clinic') {
         titleEl.innerText = 'Entrar como Clínica Parceira';
