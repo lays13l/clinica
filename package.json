@@ -1,0 +1,19 @@
+{
+  "name": "hemo-vet-clinica-escola-workspace",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Clínica Escola UNINASSAU · Gestão Clínica Veterinária",
+  "workspaces": [
+    "testeclinica"
+  ],
+  "scripts": {
+    "dev": "npm --prefix testeclinica run dev",
+    "start": "npm --prefix testeclinica run start",
+    "build": "npm --prefix testeclinica run build",
+    "lint": "npm --prefix testeclinica run lint",
+    "test": "npm --prefix testeclinica test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

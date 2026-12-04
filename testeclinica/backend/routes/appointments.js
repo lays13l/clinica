@@ -158,21 +158,27 @@ router.post('/', requireAuth, requireRole('tutor', 'admin'), async (req, res, ne
     }
 
     let resolvedAnimalId = animalId ? Number(animalId) : null;
-    if (!resolvedAnimalId) {
+    let resolvedOwnerEmail = req.user.role === 'tutor' ? req.user.email : null;
+    if (!resolvedAnimalId || !resolvedOwnerEmail) {
       const animals = await store.list('animals');
-      const matched = animals.find(
-        (a) =>
-          a.name.toLowerCase() === cleanAnimal.toLowerCase() &&
-          a.owner.toLowerCase() === resolvedOwner.toLowerCase()
-      );
-      if (matched) resolvedAnimalId = matched.id;
+      const matched = resolvedAnimalId
+        ? animals.find((a) => Number(a.id) === resolvedAnimalId)
+        : animals.find(
+            (a) =>
+              a.name.toLowerCase() === cleanAnimal.toLowerCase() &&
+              a.owner.toLowerCase() === resolvedOwner.toLowerCase()
+          );
+      if (matched) {
+        if (!resolvedAnimalId) resolvedAnimalId = matched.id;
+        if (!resolvedOwnerEmail && matched.owner_email) resolvedOwnerEmail = matched.owner_email;
+      }
     }
 
     const created = await store.insert('appointments', {
       animal_id: resolvedAnimalId,
       animal: cleanAnimal,
       owner: resolvedOwner,
-      owner_email: req.user.role === 'tutor' ? req.user.email : null,
+      owner_email: resolvedOwnerEmail,
       service: cleanService,
       date: cleanDate,
       status: 'Pendente',
@@ -184,6 +190,11 @@ router.post('/', requireAuth, requireRole('tutor', 'admin'), async (req, res, ne
       message: 'Consulta agendada com sucesso!'
     });
   } catch (err) {
+    if (err && err.code === '23505') {
+      return res.status(409).json({
+        error: 'Já existe uma consulta cadastrada neste exato horário.'
+      });
+    }
     next(err);
   }
 });

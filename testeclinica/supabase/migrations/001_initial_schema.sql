@@ -185,3 +185,30 @@ DROP TRIGGER IF EXISTS trg_sync_animal_collection ON public.collections;
 CREATE TRIGGER trg_sync_animal_collection
     AFTER INSERT OR UPDATE OR DELETE ON public.collections
     FOR EACH ROW EXECUTE FUNCTION public.sync_animal_collection_summary();
+
+-- Colunas de aprovação de clínicas e respostas de solicitações (idempotente com 002_clinics_requests.sql)
+ALTER TABLE public.clinics
+    ADD COLUMN IF NOT EXISTS approved_at  TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS approved_by  BIGINT REFERENCES public.users(id) ON DELETE SET NULL,
+    ADD COLUMN IF NOT EXISTS requested_by BIGINT REFERENCES public.users(id) ON DELETE SET NULL;
+
+ALTER TABLE public.clinics DROP CONSTRAINT IF EXISTS clinics_status_check;
+ALTER TABLE public.clinics
+    ADD CONSTRAINT clinics_status_check
+    CHECK (status IN ('Parceiro Credenciado', 'Pendente', 'Aprovada', 'Suspensa'));
+
+ALTER TABLE public.clinic_contacts
+    ADD COLUMN IF NOT EXISTS clinic_id  BIGINT REFERENCES public.clinics(id) ON DELETE CASCADE,
+    ADD COLUMN IF NOT EXISTS animal_id  BIGINT REFERENCES public.animals(id) ON DELETE SET NULL,
+    ADD COLUMN IF NOT EXISTS response   TEXT,
+    ADD COLUMN IF NOT EXISTS handled_by BIGINT REFERENCES public.users(id) ON DELETE SET NULL,
+    ADD COLUMN IF NOT EXISTS handled_at TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+
+CREATE INDEX IF NOT EXISTS idx_clinic_contacts_clinic_id ON public.clinic_contacts (clinic_id);
+
+DROP TRIGGER IF EXISTS trg_clinic_contacts_updated_at ON public.clinic_contacts;
+CREATE TRIGGER trg_clinic_contacts_updated_at
+    BEFORE UPDATE ON public.clinic_contacts
+    FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+

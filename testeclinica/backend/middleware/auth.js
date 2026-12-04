@@ -1,7 +1,26 @@
 const crypto = require('crypto');
 
-const SESSION_SECRET =
-  process.env.JWT_SECRET || process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+function resolveSessionSecret() {
+  const explicit = process.env.JWT_SECRET || process.env.SESSION_SECRET;
+  if (explicit) return explicit;
+
+  const envMaterial =
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_ANON_KEY ||
+    process.env.SUPABASE_PUBLISHABLE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+
+  if (envMaterial) {
+    return crypto.createHmac('sha256', envMaterial).update('hemo-vet-session-key').digest('hex');
+  }
+
+  return crypto.randomBytes(32).toString('hex');
+}
+
+const SESSION_SECRET = resolveSessionSecret();
+const SESSION_COOKIE_NAME = 'hemovet_session';
+const STATE_CHANGING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -61,14 +80,91 @@ function verifyToken(token) {
   }
 }
 
-function extractBearerToken(req) {
+function parseCookieHeader(cookieHeader) {
+  const cookies = {};
+  if (!cookieHeader || typeof cookieHeader !== 'string') return cookies;
+  for (const part of cookieHeader.split(';')) {
+    const eqIdx = part.indexOf('=');
+    if (eqIdx === -1) continue;
+    const key = part.slice(0, eqIdx).trim();
+    const val = part.slice(eqIdx + 1).trim();
+    if (key) {
+      try {
+        cookies[key] = decodeURIComponent(val);
+      } catch {
+        cookies[key] = val;
+      }
+    }
+  }
+  return cookies;
+}
+
+function isSameOriginOrCustomHeader(req) {
+  if (req.headers['x-requested-with']) return true;
+  const origin = req.headers.origin;
+  const host = req.headers['x-forwarded-host'] || req.headers.host;
+  if (!origin || !host) return false;
+  try {
+    return new URL(origin).host === String(host).split(',')[0].trim();
+  } catch {
+    return false;
+  }
+}
+
+function extractAuthToken(req) {
   const authHeader = req.headers.authorization || '';
-  if (!authHeader.startsWith('Bearer ')) return null;
-  return authHeader.slice(7).trim();
+  if (authHeader.startsWith('Bearer ')) {
+    return { token: authHeader.slice(7).trim(), source: 'bearer' };
+  }
+  const cookies = parseCookieHeader(req.headers.cookie);
+  if (cookies[SESSION_COOKIE_NAME]) {
+    return { token: cookies[SESSION_COOKIE_NAME], source: 'cookie' };
+  }
+  return { token: null, source: null };
+}
+
+function isHttpsRequest(req) {
+  if (req.secure) return true;
+  const proto = String(req.headers['x-forwarded-proto'] || '').toLowerCase();
+  if (proto.split(',')[0].trim() === 'https') return true;
+  const origin = String(req.headers.origin || '').toLowerCase();
+  const referer = String(req.headers.referer || '').toLowerCase();
+  return origin.startsWith('https://') || referer.startsWith('https://');
+}
+
+function setSessionCookie(req, res, token) {
+  const maxAge = 60 * 60 * 24 * 7;
+  const attrs = [
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    'Path=/',
+    'HttpOnly',
+    `Max-Age=${maxAge}`
+  ];
+  if (isHttpsRequest(req)) {
+    attrs.push('Secure', 'SameSite=None', 'Partitioned');
+  } else {
+    attrs.push('SameSite=Lax');
+  }
+  res.setHeader('Set-Cookie', attrs.join('; '));
+}
+
+function clearSessionCookie(req, res) {
+  const attrs = [
+    `${SESSION_COOKIE_NAME}=`,
+    'Path=/',
+    'HttpOnly',
+    'Max-Age=0'
+  ];
+  if (isHttpsRequest(req)) {
+    attrs.push('Secure', 'SameSite=None', 'Partitioned');
+  } else {
+    attrs.push('SameSite=Lax');
+  }
+  res.setHeader('Set-Cookie', attrs.join('; '));
 }
 
 function optionalAuth(req, _res, next) {
-  const token = extractBearerToken(req);
+  const { token } = extractAuthToken(req);
   if (token) {
     req.user = verifyToken(token);
   } else {
@@ -78,7 +174,10 @@ function optionalAuth(req, _res, next) {
 }
 
 function requireAuth(req, res, next) {
-  const token = extractBearerToken(req);
+  const { token, source } = extractAuthToken(req);
+  if (source === 'cookie' && STATE_CHANGING_METHODS.has(req.method) && !isSameOriginOrCustomHeader(req)) {
+    return res.status(403).json({ error: 'Requisição bloqueada por validação de origem.' });
+  }
   const user = verifyToken(token);
   if (!user) {
     return res.status(401).json({ error: 'Autenticação necessária. Faça login para continuar.' });
@@ -104,6 +203,8 @@ module.exports = {
   verifyPassword,
   signToken,
   verifyToken,
+  setSessionCookie,
+  clearSessionCookie,
   optionalAuth,
   requireAuth,
   requireRole

@@ -1,9 +1,49 @@
 /* Autenticação: login, cadastro via API + Supabase, logout e UI por perfil. */
 
-const INSTITUTIONAL_DOMAIN = '@uninassau.edu.br';
+const INSTITUTIONAL_DOMAINS = [
+    '@uninassau.edu.br',
+    '@sempreuninassau.edu.br',
+    '@sempreuninassau.com.br',
+    '@senpreuninassau.edu.br',
+    '@senpreuninassau.com.br'
+];
+const INSTITUTIONAL_EMAIL_ERROR =
+    'O e-mail institucional deve começar com seu nome e terminar em sempreuninassau, senpreuninassau.edu.br ou @uninassau.edu.br.';
+
+function normalizeInstitutionalEmail(rawEmail) {
+    const clean = String(rawEmail || '').trim().toLowerCase();
+    if (!clean) return '';
+
+    if (clean.includes('@')) {
+        const atIdx = clean.indexOf('@');
+        const local = clean.slice(0, atIdx).trim();
+        const domain = clean.slice(atIdx + 1).trim();
+        if (!local || !domain) return clean;
+        if (domain === 'sempreuninassau' || domain === 'senpreuninassau' || domain === 'uninassau') {
+            return `${local}@${domain}.edu.br`;
+        }
+        return `${local}@${domain}`;
+    }
+
+    if (/^(sempreuninassau|senpreuninassau|uninassau)((?:\.(?:edu|com)\.br))?$/.test(clean)) {
+        return clean;
+    }
+
+    const m = /^([a-z0-9._+-]+?)(sempreuninassau|senpreuninassau|uninassau)((?:\.(?:edu|com)\.br))?$/.exec(clean);
+    if (m && m[1]) {
+        const tld = m[3] || '.edu.br';
+        return `${m[1]}@${m[2]}${tld}`;
+    }
+
+    return clean;
+}
 
 function isInstitutionalEmail(email) {
-    return typeof email === 'string' && email.trim().toLowerCase().endsWith(INSTITUTIONAL_DOMAIN);
+    const normalized = normalizeInstitutionalEmail(email);
+    const atIdx = normalized.indexOf('@');
+    if (atIdx <= 0) return false;
+    const domainPart = normalized.slice(atIdx);
+    return INSTITUTIONAL_DOMAINS.includes(domainPart);
 }
 
 function openLoginModalForRole(role) {
@@ -12,14 +52,17 @@ function openLoginModalForRole(role) {
     const emailInput = document.getElementById('login-email');
     if (role === 'tutor') {
         titleEl.innerText = 'Entrar como Tutor';
+        emailInput.type = 'email';
         emailInput.placeholder = 'seu.email@exemplo.com';
     }
     if (role === 'admin') {
         titleEl.innerText = 'Entrar como Coordenação / Médico Veterinário';
-        emailInput.placeholder = 'medico@uninassau.edu.br';
+        emailInput.type = 'text';
+        emailInput.placeholder = 'ygorsempreuninassau ou ygorsenpreuninassau.edu.br';
     }
     if (role === 'clinic') {
         titleEl.innerText = 'Entrar como Clínica Parceira';
+        emailInput.type = 'email';
         emailInput.placeholder = 'contato@clinica.com';
     }
     openModal('login-modal');
@@ -28,13 +71,15 @@ function openLoginModalForRole(role) {
 async function handleLogin(e) {
     e.preventDefault();
     const role = document.getElementById('login-target-role').value;
-    const email = document.getElementById('login-email').value.trim();
+    const rawEmail = document.getElementById('login-email').value.trim();
     const password = document.getElementById('login-password').value;
 
-    if (role === 'admin' && !isInstitutionalEmail(email)) {
-        showToast(`Para acessar como Coordenação / Médico Veterinário, utilize um e-mail institucional ${INSTITUTIONAL_DOMAIN}.`);
+    if (role === 'admin' && !isInstitutionalEmail(rawEmail)) {
+        showToast(INSTITUTIONAL_EMAIL_ERROR);
         return;
     }
+
+    const email = role === 'admin' ? normalizeInstitutionalEmail(rawEmail) : rawEmail;
 
     try {
         const res = await API.login({ email, password, role });
@@ -88,14 +133,15 @@ async function handleSignup(e, roleType) {
             switchTab('tutor-area');
         } else if (roleType === 'admin') {
             const name = document.getElementById('admin-signup-name').value.trim();
-            const email = document.getElementById('admin-signup-email').value.trim();
+            const rawEmail = document.getElementById('admin-signup-email').value.trim();
             const password = document.getElementById('admin-signup-password').value;
 
-            if (!isInstitutionalEmail(email)) {
-                showToast(`O cadastro institucional exige um e-mail ${INSTITUTIONAL_DOMAIN}.`);
+            if (!isInstitutionalEmail(rawEmail)) {
+                showToast(INSTITUTIONAL_EMAIL_ERROR);
                 return;
             }
 
+            const email = normalizeInstitutionalEmail(rawEmail);
             const res = await API.signup({ name, email, password, role: 'admin' });
             setAuthToken(res.token);
             currentUser = res.user;
@@ -156,7 +202,12 @@ async function handleSignup(e, roleType) {
     }
 }
 
-function logout() {
+async function logout() {
+    try {
+        await API.logout();
+    } catch {
+        // Ignora erro de rede ao encerrar sessão local
+    }
     setAuthToken(null);
     currentUser = null;
     animalsData = [];

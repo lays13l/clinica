@@ -1,10 +1,16 @@
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { supabase, isSupabaseConfigured } = require('../config/supabase');
 
 const DATA_DIR = path.resolve(__dirname, '..', 'data');
+const DEFAULT_DB_FILE = path.join(DATA_DIR, 'db.json');
+const IS_SERVERLESS_FS = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
 // LOCAL_DB_FILE permite apontar o fallback local para outro arquivo (usado pelos testes).
-const DB_FILE = process.env.LOCAL_DB_FILE || path.join(DATA_DIR, 'db.json');
+// Em ambientes serverless read-only (ex.: Vercel), grava em /tmp usando db.json como semente inicial.
+const DB_FILE =
+  process.env.LOCAL_DB_FILE ||
+  (IS_SERVERLESS_FS ? path.join(os.tmpdir(), 'hemovet-db.json') : DEFAULT_DB_FILE);
 
 const DEFAULT_TABLES = [
   'users',
@@ -37,22 +43,31 @@ function createEmptyState() {
   return { tables, sequences };
 }
 
+function parseStateFile(filePath) {
+  const raw = fs.readFileSync(filePath, 'utf8');
+  const parsed = JSON.parse(raw);
+  if (parsed && typeof parsed === 'object' && parsed.tables && parsed.sequences) {
+    for (const t of DEFAULT_TABLES) {
+      if (!Array.isArray(parsed.tables[t])) parsed.tables[t] = [];
+      if (!Number.isFinite(parsed.sequences[t])) parsed.sequences[t] = 1;
+    }
+    parsed.tables.clinic_contacts = parsed.tables.clinic_contacts.map((contact) => ({
+      ...contact,
+      status: VALID_CLINIC_CONTACT_STATUSES.has(contact.status) ? contact.status : 'pendente'
+    }));
+    return parsed;
+  }
+  return null;
+}
+
 function loadDiskState() {
   try {
     if (fs.existsSync(DB_FILE)) {
-      const raw = fs.readFileSync(DB_FILE, 'utf8');
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object' && parsed.tables && parsed.sequences) {
-        for (const t of DEFAULT_TABLES) {
-          if (!Array.isArray(parsed.tables[t])) parsed.tables[t] = [];
-          if (!Number.isFinite(parsed.sequences[t])) parsed.sequences[t] = 1;
-        }
-        parsed.tables.clinic_contacts = parsed.tables.clinic_contacts.map((contact) => ({
-          ...contact,
-          status: VALID_CLINIC_CONTACT_STATUSES.has(contact.status) ? contact.status : 'pendente'
-        }));
-        return parsed;
-      }
+      const parsed = parseStateFile(DB_FILE);
+      if (parsed) return parsed;
+    } else if (!process.env.LOCAL_DB_FILE && DB_FILE !== DEFAULT_DB_FILE && fs.existsSync(DEFAULT_DB_FILE)) {
+      const seeded = parseStateFile(DEFAULT_DB_FILE);
+      if (seeded) return seeded;
     }
   } catch (err) {
     console.warn('[Store] Aviso ao ler arquivo local de dados:', err.message);
@@ -90,6 +105,19 @@ function isMissingTableError(error) {
     error.code === '42P01' ||
     (typeof error.message === 'string' && error.message.includes('Could not find the table'))
   );
+}
+
+function extractMissingColumn(error) {
+  if (!error || typeof error.message !== 'string') return null;
+  if (error.code === 'PGRST204') {
+    const m = /Could not find the '([^']+)' column/.exec(error.message);
+    return m ? m[1] : null;
+  }
+  if (error.code === '42703') {
+    const m = /column "([^"]+)" of relation/.exec(error.message);
+    return m ? m[1] : null;
+  }
+  return null;
 }
 
 function getStorageMode() {
@@ -212,20 +240,32 @@ async function insert(table, payload) {
   }, { includeDefaults: true });
 
   if (supabase) {
-    const { data, error } = await supabase
-      .from(table)
-      .insert(rowData)
-      .select()
-      .single();
+    let candidate = { ...rowData };
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const { data, error } = await supabase
+        .from(table)
+        .insert(candidate)
+        .select()
+        .single();
 
-    if (!error) {
-      lastStorageMode = 'supabase';
-      return data;
-    }
-    if (!isMissingTableError(error)) {
-      const err = new Error(error.message);
-      err.code = error.code;
-      throw err;
+      if (!error) {
+        lastStorageMode = 'supabase';
+        return data;
+      }
+
+      const missingCol = extractMissingColumn(error);
+      if (missingCol && Object.prototype.hasOwnProperty.call(candidate, missingCol)) {
+        console.warn(`[Store] Coluna "${missingCol}" ausente em ${table}; execute as migrations SQL no Supabase.`);
+        delete candidate[missingCol];
+        continue;
+      }
+
+      if (!isMissingTableError(error)) {
+        const err = new Error(error.message);
+        err.code = error.code;
+        throw err;
+      }
+      break;
     }
   }
 
@@ -247,21 +287,37 @@ async function update(table, id, payload) {
   const updateData = normalizeRow(table, payload);
 
   if (supabase) {
-    const { data, error } = await supabase
-      .from(table)
-      .update(updateData)
-      .eq('id', numId)
-      .select()
-      .maybeSingle();
+    let candidate = { ...updateData };
+    for (let attempt = 0; attempt < 8; attempt++) {
+      if (Object.keys(candidate).length === 0) {
+        return getById(table, numId);
+      }
 
-    if (!error) {
-      lastStorageMode = 'supabase';
-      return data || null;
-    }
-    if (!isMissingTableError(error)) {
-      const err = new Error(error.message);
-      err.code = error.code;
-      throw err;
+      const { data, error } = await supabase
+        .from(table)
+        .update(candidate)
+        .eq('id', numId)
+        .select()
+        .maybeSingle();
+
+      if (!error) {
+        lastStorageMode = 'supabase';
+        return data || null;
+      }
+
+      const missingCol = extractMissingColumn(error);
+      if (missingCol && Object.prototype.hasOwnProperty.call(candidate, missingCol)) {
+        console.warn(`[Store] Coluna "${missingCol}" ausente em ${table}; execute as migrations SQL no Supabase.`);
+        delete candidate[missingCol];
+        continue;
+      }
+
+      if (!isMissingTableError(error)) {
+        const err = new Error(error.message);
+        err.code = error.code;
+        throw err;
+      }
+      break;
     }
   }
 

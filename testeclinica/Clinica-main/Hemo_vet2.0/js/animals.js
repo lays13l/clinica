@@ -89,7 +89,7 @@ function renderAnimals() {
                     ` : `<span class="pdf-missing">${icon('triangle-alert')} Anamnese em auditoria.</span>`}
                 </div>
                 <div class="pet-card__footer pet-card__footer--cta">
-                    <button onclick="openClinicContactModalWithAnimal(${JSON.stringify(animal.name)})" class="btn btn--dark btn--sm">${icon('send')} Requisitar Doador para este Animal</button>
+                    <button onclick="openClinicContactModalWithAnimal(${Number(animal.id)})" class="btn btn--dark btn--sm">${icon('send')} Requisitar Doador para este Animal</button>
                 </div>
             `;
             grid.appendChild(card);

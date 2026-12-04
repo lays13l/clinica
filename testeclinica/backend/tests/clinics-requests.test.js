@@ -400,13 +400,42 @@ test('rota original PATCH /clinic-contacts/:id/status e os 4 status originais co
   assert.ok(list.data.contacts.some((c) => c.id === id));
 });
 
-test('regras originais do clinica-main: convite do admin, domínio e peso do animal', async () => {
+test('regras do clinica-main: cadastro admin com sempreuninassau / senpreuninassau.edu.br, domínio obrigatório e peso do animal', async () => {
   let r = await call('POST', '/auth/signup', {
     body: { name: 'A', email: 'a@uninassau.edu.br', password: '1234', role: 'admin' }
   });
-  assert.equal(r.status, 403);
+  assert.equal(r.status, 201);
+  assert.ok(r.data.token);
+
   r = await call('POST', '/auth/signup', {
-    body: { name: 'A', email: 'a@sempreuninassau.com.br', password: '1234', role: 'admin', inviteCode: 'convite-de-teste' }
+    body: { name: 'Ygor', email: 'ygorsempreuninassau', password: '1234', role: 'admin' }
+  });
+  assert.equal(r.status, 201);
+  assert.equal(r.data.user.email, 'ygor@sempreuninassau.edu.br');
+
+  r = await call('POST', '/auth/login', {
+    body: { email: 'ygorsempreuninassau', password: '1234', role: 'admin' }
+  });
+  assert.equal(r.status, 200);
+
+  r = await call('POST', '/auth/signup', {
+    body: { name: 'Ygor 2', email: 'ygorsenpreuninassau.edu.br', password: '1234', role: 'admin' }
+  });
+  assert.equal(r.status, 201);
+  assert.equal(r.data.user.email, 'ygor@senpreuninassau.edu.br');
+
+  r = await call('POST', '/auth/signup', {
+    body: { name: 'B', email: 'b@sempreuninassau.com.br', password: '1234', role: 'admin' }
+  });
+  assert.equal(r.status, 201);
+
+  r = await call('POST', '/auth/signup', {
+    body: { name: 'Sem Nassau', email: 'semnassau@gmail.com', password: '1234', role: 'admin' }
+  });
+  assert.equal(r.status, 400);
+
+  r = await call('POST', '/auth/signup', {
+    body: { name: 'Sem Nome', email: 'sempreuninassau', password: '1234', role: 'admin' }
   });
   assert.equal(r.status, 400);
 

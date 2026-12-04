@@ -1,15 +1,9 @@
 /* Estado global em memória sincronizado com a API / Supabase. Carregar primeiro. */
-const AUTH_TOKEN_STORAGE_KEY = 'hemo-vet-auth-token';
-let authToken = localStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
+let authToken = null;
 let currentUser = null;
 
 function setAuthToken(token) {
     authToken = token || null;
-    if (authToken) {
-        localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, authToken);
-    } else {
-        localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
-    }
 }
 
 let animalsData = [];

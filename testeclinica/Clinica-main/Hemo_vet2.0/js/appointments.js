@@ -36,7 +36,7 @@ async function checkAvailabilityNotice() {
     };
 
     try {
-        if (authToken) {
+        if (currentUser || authToken) {
             const result = await API.checkAvailability(inputVal, currentApptId);
             renderNotice(result.status);
             return;

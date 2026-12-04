@@ -4,6 +4,8 @@ const {
   hashPassword,
   verifyPassword,
   signToken,
+  setSessionCookie,
+  clearSessionCookie,
   requireAuth
 } = require('../middleware/auth');
 const { findClinicOfUser, requireApprovedClinic } = require('../middleware/clinicApproved');
@@ -15,7 +17,51 @@ const {
 } = require('../services/clinicRules');
 
 const router = express.Router();
-const INSTITUTIONAL_DOMAIN = '@uninassau.edu.br';
+const INSTITUTIONAL_DOMAINS = [
+  '@uninassau.edu.br',
+  '@sempreuninassau.edu.br',
+  '@sempreuninassau.com.br',
+  '@senpreuninassau.edu.br',
+  '@senpreuninassau.com.br'
+];
+const INSTITUTIONAL_EMAIL_ERROR =
+  'Cadastro institucional exige nome seguido de @uninassau.edu.br, sempreuninassau ou senpreuninassau.edu.br.';
+
+function normalizeInstitutionalEmail(rawEmail) {
+  const clean = String(rawEmail || '').trim().toLowerCase();
+  if (!clean) return '';
+
+  if (clean.includes('@')) {
+    const atIdx = clean.indexOf('@');
+    const local = clean.slice(0, atIdx).trim();
+    const domain = clean.slice(atIdx + 1).trim();
+    if (!local || !domain) return clean;
+    if (domain === 'sempreuninassau' || domain === 'senpreuninassau' || domain === 'uninassau') {
+      return `${local}@${domain}.edu.br`;
+    }
+    return `${local}@${domain}`;
+  }
+
+  if (/^(sempreuninassau|senpreuninassau|uninassau)((?:\.(?:edu|com)\.br))?$/.test(clean)) {
+    return clean;
+  }
+
+  const m = /^([a-z0-9._+-]+?)(sempreuninassau|senpreuninassau|uninassau)((?:\.(?:edu|com)\.br))?$/.exec(clean);
+  if (m && m[1]) {
+    const tld = m[3] || '.edu.br';
+    return `${m[1]}@${m[2]}${tld}`;
+  }
+
+  return clean;
+}
+
+function isInstitutionalEmail(rawEmail) {
+  const normalized = normalizeInstitutionalEmail(rawEmail);
+  const atIdx = normalized.indexOf('@');
+  if (atIdx <= 0) return false;
+  const domainPart = normalized.slice(atIdx);
+  return INSTITUTIONAL_DOMAINS.includes(domainPart);
+}
 
 function sanitizeUser(user) {
   return {
@@ -35,7 +81,6 @@ router.post('/signup', async (req, res, next) => {
       email,
       password,
       role,
-      inviteCode,
       cnpj,
       crmv,
       phone,
@@ -48,7 +93,8 @@ router.post('/signup', async (req, res, next) => {
     }
 
     const cleanName = String(name || '').trim();
-    const cleanEmail = String(email || '').trim().toLowerCase();
+    const rawEmail = String(email || '').trim().toLowerCase();
+    const cleanEmail = cleanRole === 'admin' ? normalizeInstitutionalEmail(rawEmail) : rawEmail;
     const cleanPassword = String(password || '');
 
     if (!cleanName || !cleanEmail || cleanPassword.length < 4) {
@@ -57,17 +103,8 @@ router.post('/signup', async (req, res, next) => {
       });
     }
 
-    if (cleanRole === 'admin' && !cleanEmail.endsWith(INSTITUTIONAL_DOMAIN)) {
-      return res.status(400).json({
-        error: `Cadastro institucional exige e-mail ${INSTITUTIONAL_DOMAIN}.`
-      });
-    }
-
-    if (
-      cleanRole === 'admin' &&
-      (!process.env.ADMIN_INVITE_CODE || String(inviteCode || '') !== process.env.ADMIN_INVITE_CODE)
-    ) {
-      return res.status(403).json({ error: 'Código de convite administrativo inválido.' });
+    if (cleanRole === 'admin' && !isInstitutionalEmail(cleanEmail)) {
+      return res.status(400).json({ error: INSTITUTIONAL_EMAIL_ERROR });
     }
 
     const existingUser = await store.findByField('users', 'email', cleanEmail);
@@ -92,7 +129,6 @@ router.post('/signup', async (req, res, next) => {
           email: cleanEmail,
           phone: String(phone || '').trim() || null,
           address: String(address || '').trim() || null,
-          // Padrão: 'Parceiro Credenciado' (entra direto). Com CLINIC_SIGNUP_REQUIRES_APPROVAL=true: 'Pendente'.
           status: statusForNewSignup()
         });
       }
@@ -108,8 +144,6 @@ router.post('/signup', async (req, res, next) => {
 
     const userDto = sanitizeUser(createdUser);
 
-    // Clínica "Pendente" (ou suspensa) cria a conta, mas NÃO recebe sessão até a
-    // Coordenação aprovar (PATCH /api/clinics/:id).
     if (createdClinic && !isApproved(createdClinic)) {
       return res.status(201).json({
         user: userDto,
@@ -121,6 +155,7 @@ router.post('/signup', async (req, res, next) => {
     }
 
     const token = signToken(userDto);
+    setSessionCookie(req, res, token);
 
     return res.status(201).json({
       user: userDto,
@@ -136,9 +171,13 @@ router.post('/signup', async (req, res, next) => {
 router.post('/login', async (req, res, next) => {
   try {
     const { email, password, role } = req.body || {};
-    const cleanEmail = String(email || '').trim().toLowerCase();
+    const rawEmail = String(email || '').trim().toLowerCase();
     const cleanPassword = String(password || '');
     const cleanRole = String(role || '').trim();
+    const cleanEmail =
+      cleanRole === 'admin' || (!rawEmail.includes('@') && isInstitutionalEmail(rawEmail))
+        ? normalizeInstitutionalEmail(rawEmail)
+        : rawEmail;
 
     if (!cleanEmail || !cleanPassword) {
       return res.status(400).json({ error: 'E-mail e senha são obrigatórios.' });
@@ -155,15 +194,14 @@ router.post('/login', async (req, res, next) => {
       });
     }
 
-    if (user.role === 'admin' && !cleanEmail.endsWith(INSTITUTIONAL_DOMAIN)) {
+    if (user.role === 'admin' && !isInstitutionalEmail(cleanEmail)) {
       return res.status(403).json({
-        error: `Para acessar como Coordenação / Médico Veterinário, utilize um e-mail institucional ${INSTITUTIONAL_DOMAIN}.`
+        error: INSTITUTIONAL_EMAIL_ERROR
       });
     }
 
     const userDto = sanitizeUser(user);
 
-    // Clínica pendente ou suspensa não recebe sessão.
     if (user.role === 'clinic') {
       const clinic = await findClinicOfUser(userDto);
       if (clinic && !isApproved(clinic)) {
@@ -172,6 +210,7 @@ router.post('/login', async (req, res, next) => {
     }
 
     const token = signToken(userDto);
+    setSessionCookie(req, res, token);
 
     return res.json({
       user: userDto,
@@ -180,6 +219,12 @@ router.post('/login', async (req, res, next) => {
   } catch (err) {
     next(err);
   }
+});
+
+// POST /api/auth/logout
+router.post('/logout', (req, res) => {
+  clearSessionCookie(req, res);
+  return res.json({ ok: true, message: 'Sessão encerrada.' });
 });
 
 // GET /api/auth/me

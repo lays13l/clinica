@@ -4,26 +4,44 @@ const store = require('../services/store');
 const { isApproved } = require('../services/clinicRules');
 
 const router = express.Router();
+const CORE_TABLES = ['users', 'clinics', 'animals', 'collections', 'appointments', 'clinic_contacts'];
 
 // GET /api/health — status da API e conexão com o Supabase
 router.get('/health', async (_req, res) => {
   let dbConnected = false;
   let tablesReady = false;
-  let detail = 'Variáveis de ambiente do Supabase não configuradas (modo memória ativo).';
+  let detail = 'Variáveis de ambiente do Supabase não configuradas (modo local JSON ativo).';
+  const missingTables = [];
 
   if (isSupabaseConfigured() && supabase) {
     try {
-      const { error } = await supabase.from('appointments').select('id').limit(1);
-      if (!error) {
+      const checks = await Promise.all(
+        CORE_TABLES.map(async (table) => {
+          const { error } = await supabase.from(table).select('id').limit(1);
+          return { table, error };
+        })
+      );
+
+      const firstNonMissingErr = checks.find(
+        (c) => c.error && c.error.code !== 'PGRST205' && c.error.code !== '42P01'
+      );
+
+      for (const c of checks) {
+        if (c.error && (c.error.code === 'PGRST205' || c.error.code === '42P01')) {
+          missingTables.push(c.table);
+        }
+      }
+
+      if (firstNonMissingErr) {
+        detail = firstNonMissingErr.error.message;
+      } else if (missingTables.length === 0) {
         dbConnected = true;
         tablesReady = true;
-        detail = 'Conectado ao PostgreSQL Supabase com tabelas ativas.';
-      } else if (error.code === 'PGRST205') {
+        detail = 'Conectado ao PostgreSQL Supabase com todas as tabelas ativas.';
+      } else {
         dbConnected = true;
         tablesReady = false;
-        detail = 'Conectado ao Supabase, aguardando execução de supabase/migrations/001_initial_schema.sql.';
-      } else {
-        detail = error.message;
+        detail = `Conectado ao Supabase, faltam tabelas (${missingTables.join(', ')}). Execute supabase/migrations/001_initial_schema.sql.`;
       }
     } catch (err) {
       detail = err.message;
@@ -36,6 +54,7 @@ router.get('/health', async (_req, res) => {
     supabaseConfigured: isSupabaseConfigured(),
     dbConnected,
     tablesReady,
+    missingTables,
     storageMode: store.getStorageMode(),
     detail
   });

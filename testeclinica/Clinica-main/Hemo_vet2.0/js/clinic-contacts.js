@@ -13,12 +13,14 @@ function clinicContactStatusLabel(status) {
     return match ? match.label : 'Pendente';
 }
 
-function openClinicContactModalWithAnimal(animalName) {
+function openClinicContactModalWithAnimal(animalIdOrName) {
     openClinicContactModal();
     const select = document.getElementById('cc-animal-select');
     if (!select) return;
-    const animal = animalsData.find(a => a.name === animalName);
-    select.value = animal ? String(animal.id) : animalName;
+    const animal = animalsData.find(
+        a => Number(a.id) === Number(animalIdOrName) || a.name === animalIdOrName
+    );
+    select.value = animal ? String(animal.id) : String(animalIdOrName || '');
 }
 
 function openClinicContactModal() {
@@ -71,11 +73,7 @@ function renderClinicContactsList() {
     if (listContainer) {
         listContainer.innerHTML = '';
 
-        const myContacts = clinicContacts.filter(c =>
-            currentUser && currentUser.role === 'clinic' &&
-            ((c.clinicName || '').toLowerCase() === currentUser.name.toLowerCase() ||
-                (c.clinicId && currentUser.clinicId && Number(c.clinicId) === Number(currentUser.clinicId)))
-        );
+        const myContacts = currentUser && currentUser.role === 'clinic' ? clinicContacts : [];
 
         if (myContacts.length === 0) {
             listContainer.innerHTML = `<p class="request-empty">Nenhuma requisição de doador enviada até o momento.</p>`;

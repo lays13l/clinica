@@ -3,26 +3,26 @@
 async function apiRequest(path, options = {}) {
     const headers = {
         'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
         ...(options.headers || {})
     };
-
-    const savedToken = localStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
-    if (savedToken !== authToken) {
-        authToken = savedToken;
-    }
 
     if (authToken) {
         headers['Authorization'] = `Bearer ${authToken}`;
     }
 
     const response = await fetch(`/api${path}`, {
+        credentials: 'same-origin',
         ...options,
         headers
     });
 
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
-        const message = data.error || `Erro na requisição (${response.status})`;
+        const message =
+            response.status === 413
+                ? 'Os arquivos anexados são muito grandes para envio. Reduza o tamanho do PDF ou da foto.'
+                : data.error || `Erro na requisição (${response.status})`;
         const err = new Error(message);
         err.status = response.status;
         err.payload = data;
@@ -38,6 +38,7 @@ const API = {
 
     signup: (payload) => apiRequest('/auth/signup', { method: 'POST', body: JSON.stringify(payload) }),
     login: (payload) => apiRequest('/auth/login', { method: 'POST', body: JSON.stringify(payload) }),
+    logout: () => apiRequest('/auth/logout', { method: 'POST' }),
     me: () => apiRequest('/auth/me'),
 
     getAnimals: () => apiRequest('/animals'),
@@ -86,7 +87,7 @@ async function syncAllDataFromServer() {
         console.warn('Falha ao carregar estatísticas:', err.message);
     }
 
-    if (!currentUser || !authToken) {
+    if (!currentUser) {
         animalsData = [];
         collectionsData = [];
         appointmentsData = [];

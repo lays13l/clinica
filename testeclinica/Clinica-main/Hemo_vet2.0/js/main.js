@@ -1,16 +1,14 @@
 /* Inicialização. Carregar por último. */
 window.onload = async function() {
-    if (authToken) {
-        try {
-            const res = await API.me();
-            currentUser = res.user;
-        } catch (err) {
-            if (err.status === 401) {
-                setAuthToken(null);
-                currentUser = null;
-            } else {
-                showToast(err.message || 'Não foi possível restaurar sua sessão.');
-            }
+    try {
+        const res = await API.me();
+        currentUser = res.user;
+    } catch (err) {
+        if (err.status === 401) {
+            setAuthToken(null);
+            currentUser = null;
+        } else {
+            showToast(err.message || 'Não foi possível restaurar sua sessão.');
         }
     }
 
