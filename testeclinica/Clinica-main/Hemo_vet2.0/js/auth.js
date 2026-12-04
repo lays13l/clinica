@@ -1,6 +1,6 @@
 /* Autenticação: login, cadastro via API + Supabase, logout e UI por perfil. */
 
-const INSTITUTIONAL_DOMAIN = '@sempreuninassau.edu.br';
+const INSTITUTIONAL_DOMAIN = '@uninassau.edu.br';
 
 function isInstitutionalEmail(email) {
     return typeof email === 'string' && email.trim().toLowerCase().endsWith(INSTITUTIONAL_DOMAIN);
