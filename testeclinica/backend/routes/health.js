@@ -6,8 +6,8 @@ const { isApproved } = require('../services/clinicRules');
 const router = express.Router();
 const CORE_TABLES = ['users', 'clinics', 'animals', 'collections', 'appointments', 'clinic_contacts'];
 
-// GET /api/health — status da API e conexão com o Supabase
-router.get('/health', async (_req, res) => {
+// GET /api e GET /api/health — status da API e conexão com o Supabase
+async function handleHealth(_req, res) {
   let dbConnected = false;
   let tablesReady = false;
   let detail = 'Variáveis de ambiente do Supabase não configuradas (modo local JSON ativo).';
@@ -58,7 +58,10 @@ router.get('/health', async (_req, res) => {
     storageMode: store.getStorageMode(),
     detail
   });
-});
+}
+
+router.get('/', handleHealth);
+router.get('/health', handleHealth);
 
 // GET /api/stats — contagens públicas da página inicial (sem expor dados pessoais)
 router.get('/stats', async (_req, res, next) => {
